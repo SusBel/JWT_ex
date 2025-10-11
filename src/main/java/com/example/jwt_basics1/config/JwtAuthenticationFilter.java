@@ -19,16 +19,18 @@ import java.io.IOException;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    final private JwtUtil jwtUtil;
-    final private CustomUserDetailsService customUserDetailsService;
+    private final JwtUtil jwtUtil;
+    private final CustomUserDetailsService customUserDetailsService;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) throws ServletException {
         String path = request.getRequestURI();
-        return path.startsWith("/api/login") ||
-                path.startsWith("/api/public");
-    }
 
+        // ✅ Skip JWT validation for login, refresh-token, and public endpoints
+        return path.startsWith("/api/login")
+                || path.startsWith("/api/refresh-token")
+                || path.startsWith("/api/public");
+    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -36,23 +38,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain)
             throws ServletException, IOException {
 
-        // retrieve the Authorization header from the request
         String header = request.getHeader(JwtProperties.HEADER_STRING);
         String token;
 
-        // extract the token from the header if it's present
-        // this is when sending the token in the Authorization header
         if (header != null && header.startsWith(JwtProperties.TOKEN_PREFIX)) {
             token = header.substring(JwtProperties.TOKEN_PREFIX.length());
-        } else
-        // if the header is not present or does not start with the TOKEN_PREFIX,
-        // we will try to get the token from a query parameter
-        {
-            // alternatively, try to get the token from a query parameter
+        } else {
             token = request.getParameter("token");
         }
 
-        // Strict approach: if no token is provided, return 401 Unauthorized
         if (token == null) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.getWriter().write("Missing authentication token");
@@ -60,43 +54,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
-            // extract the username from the token
             String username = jwtUtil.extractUsername(token);
-            // load user details using the extracted username
             UserDetails userDetails = customUserDetailsService.loadUserByUsername(username);
 
-            // validate the token with the loaded user details
             if (jwtUtil.validateToken(token, userDetails)) {
-                // create an authentication object and set it in the Security Context
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                // set the authentication in the SecurityContextHolder
-                /*
-                This is like preforming a login operation,
-                where the user is authenticated and their details are stored in the SecurityContext.
-                 */
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } else {
-                // If token validation fails, return 401 Unauthorized
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.getWriter().write("Invalid or expired token");
                 return;
             }
         } catch (UsernameNotFoundException | AuthenticationCredentialsNotFoundException ex) {
-            // Return 401 Unauthorized for invalid credentials
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.getWriter().write(ex.getMessage());
             return;
-            // any other exception, such as token expiration or invalid signature,
         } catch (Exception ex) {
-            // For other exceptions, return 500 Internal Server Error
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             response.getWriter().write("An error occurred while processing the token");
             return;
         }
 
-        // pass the request along the filter chain
         filterChain.doFilter(request, response);
-
     }
 }
