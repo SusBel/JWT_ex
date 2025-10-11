@@ -16,7 +16,6 @@ import org.springframework.web.cors.CorsConfiguration;
 
 import java.util.List;
 
-
 @Configuration
 @EnableWebSecurity(debug = true) // enable debug mode to see the security filter chain in action
 @RequiredArgsConstructor
@@ -32,40 +31,39 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        // we don't need csrf protection in jwt
         http
+                // Disable CSRF because we use JWT (stateless)
                 .csrf(AbstractHttpConfigurer::disable)
-                // add cors corsConfigurer
-                .cors(cors -> {
-                    // register cors configuration source, React app is running on localhost:5173
-                    cors.configurationSource(request -> {
-                        var corsConfig = new CorsConfiguration();
-                        corsConfig.setAllowedOrigins(List.of("http://localhost:5173")); // vite dev server
-                        corsConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-                        corsConfig.setAllowedHeaders(List.of("*"));
-                        return corsConfig;
-                    });
-                })
 
+                // CORS configuration for frontend (React or Vite dev server)
+                .cors(cors -> cors.configurationSource(request -> {
+                    var corsConfig = new CorsConfiguration();
+                    corsConfig.setAllowedOrigins(List.of("http://localhost:5173"));
+                    corsConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+                    corsConfig.setAllowedHeaders(List.of("*"));
+                    return corsConfig;
+                }))
 
-                // adding a custom JWT authentication filter
+                // Add custom JWT authentication filter
                 .addFilterBefore(new JwtAuthenticationFilter(jwtUtil, userDetailsService),
                         UsernamePasswordAuthenticationFilter.class)
 
-                // The SessionCreationPolicy.STATELESS setting means that the application will not create or use HTTP sessions.
-                // This is a common configuration in RESTful APIs, especially when using token-based authentication like JWT (JSON Web Token).
+                // Use stateless sessions (no HTTP session)
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // Configuring authorization for HTTP requests
+                // Authorization rules
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("api/login/**").permitAll()
+                        // Allow login and refresh token endpoints without authentication
+                        .requestMatchers("/api/login/**", "/api/refresh-token/**").permitAll()
 
-                        .requestMatchers("api/protected-message-admin").hasAnyRole("ADMIN")
-                        .requestMatchers("api/protected-message").hasAnyRole("USER", "ADMIN")
+                        // Role-based access control
+                        .requestMatchers("/api/protected-message-admin").hasRole("ADMIN")
+                        .requestMatchers("/api/protected-message").hasAnyRole("USER", "ADMIN")
 
-                        .anyRequest().authenticated());
+                        // Everything else must be authenticated
+                        .anyRequest().authenticated()
+                );
 
         return http.build();
     }
-
 }
