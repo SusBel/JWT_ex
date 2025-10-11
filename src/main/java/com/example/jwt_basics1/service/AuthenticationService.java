@@ -17,21 +17,20 @@ public class AuthenticationService {
     private final JwtUtil jwtUtil;
     private final PasswordEncoder passwordEncoder;
 
-
     public AuthenticationResponse authenticate(AuthenticationRequest authenticationRequest) {
-        // load the user details from the database using the username by calling the loadUserByUsername() method
+        // Load user details by username
         UserDetails userDetails = customUserDetailsService.loadUserByUsername(authenticationRequest.getUsername());
 
-        // check if the password matches the password in the database
+        // Validate password
         if (!passwordEncoder.matches(authenticationRequest.getPassword(), userDetails.getPassword())) {
             throw new AuthenticationServiceException("Invalid credentials");
         }
 
-        // generate the JWT token
-        String jwtToken = jwtUtil.generateToken(authenticationRequest, userDetails);
+        // Generate access and refresh tokens
+        String accessToken = jwtUtil.generateToken(authenticationRequest, userDetails);
+        String refreshToken = jwtUtil.generateRefreshToken(userDetails);
 
-        // return the AuthenticationResponse object
-        return new AuthenticationResponse(jwtToken);
+        // Return both tokens and user roles
+        return new AuthenticationResponse(accessToken, refreshToken, userDetails.getAuthorities());
     }
 }
-
