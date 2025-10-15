@@ -20,43 +20,52 @@ public class AuthenticationService {
     private final TokenBlacklistService tokenBlacklistService;
 
     /**
-     * Authenticate user, generate tokens, and store client IP with refresh token.
+     * Authenticate user, generate tokens, store client IP with refresh token.
+     * Also blacklists any old tokens belonging to this user for security.
+     *
+     * @param authenticationRequest the user's login credentials
+     * @param request               the HTTP request (used to extract client IP)
+     * @return AuthenticationResponse containing new access & refresh tokens
      */
     public AuthenticationResponse authenticate(AuthenticationRequest authenticationRequest,
                                                HttpServletRequest request) {
-        // Load user details
+
+        // 1. Load user details by username
         UserDetails userDetails = customUserDetailsService.loadUserByUsername(authenticationRequest.getUsername());
 
-        // Validate password
+        // 2. Validate password
         if (!passwordEncoder.matches(authenticationRequest.getPassword(), userDetails.getPassword())) {
             throw new AuthenticationServiceException("Invalid credentials");
         }
 
-        // Get client IP (for tracking)
+        // 3. Extract the real client IP (supporting reverse proxies)
         String clientIp = extractClientIp(request);
 
-        // Generate new access & refresh tokens
+        // 4. Blacklist any previous tokens belonging to this user
+        //    (prevents token reuse from previous sessions)
+        tokenBlacklistService.blacklistTokensForUser(userDetails.getUsername());
+
+        // 5. Generate new access & refresh tokens
         String accessToken = jwtUtil.generateToken(authenticationRequest, userDetails);
         String refreshToken = jwtUtil.generateRefreshToken(userDetails);
 
-        // Blacklist any previous tokens for this user (optional, good security)
-        tokenBlacklistService.blacklistTokensForUser(userDetails.getUsername());
-
-        // Log or track refresh token creation with IP
+        // 6. Optionally track/store IP associated with refresh token
+        //    (you could store this in a DB or in-memory map if needed)
         System.out.printf("User '%s' logged in from IP %s. Refresh token created.%n",
                 userDetails.getUsername(), clientIp);
 
-        // Return tokens and user roles
+        // 7. Return tokens and user authorities
         return new AuthenticationResponse(accessToken, refreshToken, userDetails.getAuthorities());
     }
 
     /**
-     * Utility method to extract the real client IP address, supporting proxies.
+     * Utility method to extract the real client IP address, even if behind a proxy.
      */
     private String extractClientIp(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isEmpty()) {
-            return forwarded.split(",")[0];
+            // If multiple IPs exist (proxy chain), take the first one
+            return forwarded.split(",")[0].trim();
         }
         return request.getRemoteAddr();
     }

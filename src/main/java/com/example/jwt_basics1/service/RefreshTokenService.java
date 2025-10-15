@@ -8,6 +8,9 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 @Service
 @RequiredArgsConstructor
 public class RefreshTokenService {
@@ -16,53 +19,54 @@ public class RefreshTokenService {
     private final UserDetailsService userDetailsService;
     private final TokenBlacklistService tokenBlacklistService;
 
+    // אחסון IP של המשתמש עבור כל refresh token
+    private final Map<String, String> refreshTokenIpMap = new ConcurrentHashMap<>();
+
     /**
-     * Validate the provided refresh token, check blacklist, and generate a new access token.
-     *
-     * @param refreshToken the refresh token sent by the client
-     * @param request      the HTTP request (for IP logging)
-     * @return AuthenticationResponse containing new access token and same refresh token
+     * רישום טוקן רענון חדש עם IP בזמן התחברות
      */
-    public AuthenticationResponse refreshAccessToken(String refreshToken, HttpServletRequest request) {
-        // Check if token is blacklisted
-        if (tokenBlacklistService.isTokenBlacklisted(refreshToken)) {
-            throw new RuntimeException("Refresh token is blacklisted");
-        }
-
-        // Extract username and IP
-        String username = jwtUtil.extractUsername(refreshToken);
-        String userIp = extractClientIp(request);
-
-        // Load user details
-        UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-
-        // Validate token
-        boolean isValid = jwtUtil.validateToken(refreshToken, userDetails);
-        if (!isValid) {
-            // add token to blacklist to prevent reuse
-            tokenBlacklistService.blacklistToken(refreshToken, System.currentTimeMillis());
-            throw new RuntimeException("Invalid or expired refresh token");
-        }
-
-        // Generate new access token
-        String newAccessToken = jwtUtil.generateToken(null, userDetails);
-
-        // Add old refresh token to blacklist (used once)
-        long expirationTime = jwtUtil.extractExpiration(refreshToken).getTime();
-        tokenBlacklistService.blacklistToken(refreshToken, expirationTime);
-
-        // Return both tokens
-        return new AuthenticationResponse(newAccessToken, refreshToken, userDetails.getAuthorities());
+    public void registerRefreshToken(String refreshToken, String ipAddress) {
+        refreshTokenIpMap.put(refreshToken, ipAddress);
     }
 
     /**
-     * Utility method to safely extract client IP (supports proxies).
+     * Validate the provided refresh token and generate a new access token.
      */
-    private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isEmpty()) {
-            return forwarded.split(",")[0]; // if multiple IPs, take the first
+    public AuthenticationResponse refreshAccessToken(String refreshToken, HttpServletRequest request) {
+        // 1. בדיקה אם הטוקן ברשימה השחורה
+        if (tokenBlacklistService.isTokenBlacklisted(refreshToken)) {
+            throw new RuntimeException("This refresh token is blacklisted");
         }
-        return request.getRemoteAddr();
+
+        // 2. חילוץ שם משתמש מתוך refresh token
+        String username = jwtUtil.extractUsername(refreshToken);
+        UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+
+        // 3. אימות תקינות הטוקן
+        boolean isValid = jwtUtil.validateToken(refreshToken, userDetails);
+        if (!isValid) {
+            tokenBlacklistService.blacklistToken(refreshToken, jwtUtil.extractExpiration(refreshToken).getTime());
+            throw new RuntimeException("Invalid or expired refresh token");
+        }
+
+        // 4. בדיקת IP – האם זהה לזה ששמרנו
+        String storedIp = refreshTokenIpMap.get(refreshToken);
+        String currentIp = request.getRemoteAddr();
+        if (storedIp == null || !storedIp.equals(currentIp)) {
+            tokenBlacklistService.blacklistToken(refreshToken, jwtUtil.extractExpiration(refreshToken).getTime());
+            throw new RuntimeException("Refresh token request from different IP address");
+        }
+
+        // 5. יצירת access token חדש
+        String newAccessToken = jwtUtil.generateToken(null, userDetails);
+
+        // 6. הוספת הטוקן הישן לרשימה השחורה (לא להשתמש בו שוב)
+        tokenBlacklistService.blacklistToken(refreshToken, jwtUtil.extractExpiration(refreshToken).getTime());
+
+        // 7. יצירת refresh token חדש עם IP חדש
+        String newRefreshToken = jwtUtil.generateRefreshToken(userDetails);
+        registerRefreshToken(newRefreshToken, currentIp);
+
+        return new AuthenticationResponse(newAccessToken, newRefreshToken, userDetails.getAuthorities());
     }
 }
