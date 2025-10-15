@@ -2,6 +2,7 @@ package com.example.jwt_basics1.config;
 
 import com.example.jwt_basics1.service.CustomUserDetailsService;
 import com.example.jwt_basics1.service.TokenBlacklistService;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +26,7 @@ public class SecurityConfig {
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsService userDetailsService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final CustomLogoutHandler customLogoutHandler;
 
     @Bean
     public static PasswordEncoder passwordEncoder() {
@@ -34,10 +36,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF since we’re stateless and using JWT
                 .csrf(AbstractHttpConfigurer::disable)
-
-                // Enable CORS for frontend (React/Vite)
                 .cors(cors -> cors.configurationSource(request -> {
                     var corsConfig = new CorsConfiguration();
                     corsConfig.setAllowedOrigins(List.of("http://localhost:5173"));
@@ -45,30 +44,24 @@ public class SecurityConfig {
                     corsConfig.setAllowedHeaders(List.of("*"));
                     return corsConfig;
                 }))
-
-                // Add JWT authentication filter before UsernamePasswordAuthenticationFilter
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtUtil, userDetailsService),
+                        new JwtAuthenticationFilter(jwtUtil, userDetailsService, tokenBlacklistService),
                         UsernamePasswordAuthenticationFilter.class
                 )
-
-                // Stateless session management
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-
-                // Authorization configuration
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/login/**", "/api/refresh-token/**").permitAll()
                         .requestMatchers("/api/protected-message-admin").hasRole("ADMIN")
                         .requestMatchers("/api/protected-message").hasAnyRole("USER", "ADMIN")
                         .anyRequest().authenticated()
                 )
-
-                // Logout configuration
                 .logout(logout -> logout
-                        .logoutUrl("/api/logout")
-                        .addLogoutHandler(new CustomLogoutHandler(tokenBlacklistService, jwtUtil))
-                        .logoutSuccessHandler((request, response, authentication) ->
-                                response.setStatus(200)) // Optional: custom JSON or HTTP 200 OK
+                        .logoutUrl("/logout")
+                        .addLogoutHandler(customLogoutHandler)
+                        .logoutSuccessHandler((request, response, authentication) -> {
+                            response.setStatus(HttpServletResponse.SC_OK);
+                            response.getWriter().write("Logout successful");
+                        })
                         .invalidateHttpSession(true)
                         .clearAuthentication(true)
                         .permitAll()
