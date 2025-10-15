@@ -26,7 +26,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) throws ServletException {
         String path = request.getRequestURI();
 
-        // ✅ Skip JWT validation for login, refresh-token, and public endpoints
+        // Skip JWT validation for login, refresh-token, and public endpoints
         return path.startsWith("/api/login")
                 || path.startsWith("/api/refresh-token")
                 || path.startsWith("/api/public");

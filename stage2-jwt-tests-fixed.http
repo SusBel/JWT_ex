@@ -1,3 +1,7 @@
+GET http://localhost:80/api/item?id=99
+Accept: application/json
+
+###
 ### Stage 2 JWT Authentication API Tests - SIMPLE COPY-PASTE VERSION
 ### Save this file as: stage2-jwt-tests-simple.http
 ### Use with IntelliJ IDEA Ultimate HTTP Client
@@ -45,7 +49,9 @@ Content-Type: {{contentType}}
 
 ### 2.1 Test Admin Access - PASTE ADMIN TOKEN BELOW - Authorization: Bearer PASTE_ADMIN_TOKEN_HERE
 GET {{baseUrl}}/api/protected-message-admin
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTc1ODIxNTgzMCwiZXhwIjoxNzU4MjE2MTMwLCJyb2xlcyI6WyJST0xFX0FETUlOIiwiUk9MRV9VU0VSIl0sImlzc3VlZEJ5IjoibGVhcm5pbmcgSldUIHdpdGggU3ByaW5nIFNlY3VyaXR5In0.hc0PO2yhVkQuseDJ7a5cNWZtEmmq2GHnH8LQm8vIdko
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTc2MDUxNzU4OCwiZXhwIjoxNzYwNTE3ODg4LCJyb2xlcyI6WyJST0xFX0FETUlOIiwiUk9MRV9VU0VSIl0sImlzc3VlZEJ5IjoibGVhcm5pbmcgSldUIHdpdGggU3ByaW5nIFNlY3VyaXR5In0.Iwr9TPjmRmH5xO5Qxv3Nf3A5vINbQ8XzJQHDoYoYUg8
+
+
 
 Content-Type: {{contentType}}
 
@@ -53,7 +59,7 @@ Content-Type: {{contentType}}
 
 ### 2.2 Test User Access - PASTE USER TOKEN BELOW
 GET {{baseUrl}}/api/protected-message-admin
-Authorization: Bearer PASTE_ADMIN_TOKEN_HERE
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIiwiaWF0IjoxNzYwNTE3MDUxLCJleHAiOjE3NjA1MTczNTEsInJvbGVzIjpbIlJPTEVfVVNFUiJdLCJpc3N1ZWRCeSI6ImxlYXJuaW5nIEpXVCB3aXRoIFNwcmluZyBTZWN1cml0eSJ9.tRnYswitMaEI3xekyvNV7mQ3Mar_yPvtZb1zijCFSHE
 Content-Type: {{contentType}}
 
 ###

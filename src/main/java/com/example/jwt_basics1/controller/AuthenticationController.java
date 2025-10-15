@@ -9,10 +9,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationServiceException;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-@Controller
+@RestController  // <-- changed from @Controller to @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api")
 public class AuthenticationController {
@@ -20,14 +19,14 @@ public class AuthenticationController {
     private final AuthenticationService authenticationService;
     private final RefreshTokenService refreshTokenService;
 
-    // The authenticateUser() method takes in an AuthenticationRequest object, which contains the username and password.
-    // The method returns an AuthenticationResponse object, which contains the JWT (access token), refresh token, and user's roles.
+    // ---------------- LOGIN ----------------
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@RequestBody AuthenticationRequest authenticationRequest) {
         try {
+            // Authenticates user and generates both access + refresh tokens
             AuthenticationResponse authResponse = authenticationService.authenticate(authenticationRequest);
 
-            // Include both access and refresh tokens in the response
+            // Return both tokens in response body (as JSON)
             return ResponseEntity.ok(authResponse);
 
         } catch (AuthenticationServiceException e) {
@@ -35,10 +34,8 @@ public class AuthenticationController {
         }
     }
 
-    // ---------------------------------------------------
-    // New endpoint for refreshing tokens
-    // ---------------------------------------------------
-    @PostMapping("/refresh")
+    // ---------------- REFRESH TOKEN ----------------
+    @PostMapping("/refresh-token")
     public ResponseEntity<?> refreshToken(@RequestBody RefreshTokenRequest request) {
         try {
             AuthenticationResponse response =
