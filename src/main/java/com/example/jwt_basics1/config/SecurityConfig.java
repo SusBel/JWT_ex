@@ -1,6 +1,7 @@
 package com.example.jwt_basics1.config;
 
 import com.example.jwt_basics1.service.CustomUserDetailsService;
+import com.example.jwt_basics1.service.TokenBlacklistService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,12 +18,13 @@ import org.springframework.web.cors.CorsConfiguration;
 import java.util.List;
 
 @Configuration
-@EnableWebSecurity(debug = true) // enable debug mode to see the security filter chain in action
+@EnableWebSecurity(debug = true)
 @RequiredArgsConstructor
 public class SecurityConfig {
 
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsService userDetailsService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     @Bean
     public static PasswordEncoder passwordEncoder() {
@@ -32,10 +34,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF because we use JWT (stateless)
+                // Disable CSRF since we’re stateless and using JWT
                 .csrf(AbstractHttpConfigurer::disable)
 
-                // CORS configuration for frontend (React or Vite dev server)
+                // Enable CORS for frontend (React/Vite)
                 .cors(cors -> cors.configurationSource(request -> {
                     var corsConfig = new CorsConfiguration();
                     corsConfig.setAllowedOrigins(List.of("http://localhost:5173"));
@@ -44,24 +46,32 @@ public class SecurityConfig {
                     return corsConfig;
                 }))
 
-                // Add custom JWT authentication filter
-                .addFilterBefore(new JwtAuthenticationFilter(jwtUtil, userDetailsService),
-                        UsernamePasswordAuthenticationFilter.class)
+                // Add JWT authentication filter before UsernamePasswordAuthenticationFilter
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(jwtUtil, userDetailsService),
+                        UsernamePasswordAuthenticationFilter.class
+                )
 
-                // Use stateless sessions (no HTTP session)
+                // Stateless session management
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // Authorization rules
+                // Authorization configuration
                 .authorizeHttpRequests(auth -> auth
-                        // Allow login and refresh token endpoints without authentication
                         .requestMatchers("/api/login/**", "/api/refresh-token/**").permitAll()
-
-                        // Role-based access control
                         .requestMatchers("/api/protected-message-admin").hasRole("ADMIN")
                         .requestMatchers("/api/protected-message").hasAnyRole("USER", "ADMIN")
-
-                        // Everything else must be authenticated
                         .anyRequest().authenticated()
+                )
+
+                // Logout configuration
+                .logout(logout -> logout
+                        .logoutUrl("/api/logout")
+                        .addLogoutHandler(new CustomLogoutHandler(tokenBlacklistService, jwtUtil))
+                        .logoutSuccessHandler((request, response, authentication) ->
+                                response.setStatus(200)) // Optional: custom JSON or HTTP 200 OK
+                        .invalidateHttpSession(true)
+                        .clearAuthentication(true)
+                        .permitAll()
                 );
 
         return http.build();
